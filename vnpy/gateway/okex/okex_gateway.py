@@ -19,6 +19,7 @@ from pytz import utc as UTC_TZ
 
 from vnpy.api.rest import Request, RestClient
 from vnpy.api.websocket import WebsocketClient
+from vnpy.gateway.okex.object import CoinBlanceData, OkxAccountData
 from vnpy.trader.constant import (
     Direction,
     Exchange,
@@ -42,7 +43,8 @@ from vnpy.trader.object import (
 )
 
 REST_HOST = "https://www.okex.com"
-WEBSOCKET_HOST = "wss://real.okex.com:8443/ws/v3"
+REAL_WS_HOST = "wss://ws.okx.com:8443/ws/v5/business"
+DEMO_TRADING_WS_HOST = "wss://wspap.okx.com:8443/ws/v5/business?brokerId=9999"
 
 STATUS_OKEX2VT = {
     "ordering": Status.SUBMITTING,
@@ -92,6 +94,7 @@ class OkexGateway(BaseGateway):
         "会话数": 3,
         "代理地址": "",
         "代理端口": "",
+        "模拟盘标识": 1,
     }
 
     exchanges = [Exchange.OKEX]
@@ -113,6 +116,7 @@ class OkexGateway(BaseGateway):
         session_number = setting["会话数"]
         proxy_host = setting["代理地址"]
         proxy_port = setting["代理端口"]
+        flag = setting["模拟盘标识"]
 
         if proxy_port.isdigit():
             proxy_port = int(proxy_port)
@@ -121,7 +125,7 @@ class OkexGateway(BaseGateway):
 
         self.rest_api.connect(key, secret, passphrase,
                               session_number, proxy_host, proxy_port)
-        self.ws_api.connect(key, secret, passphrase, proxy_host, proxy_port)
+        self.ws_api.connect(key, secret, passphrase, flag, proxy_host, proxy_port)
 
     def subscribe(self, req: SubscribeRequest):
         """"""
@@ -182,6 +186,7 @@ class OkexRestApi(RestClient):
         self.order_count_lock = Lock()
 
         self.connect_time = 0
+        self.flag = "1"
 
     def sign(self, request):
         """
@@ -206,6 +211,7 @@ class OkexRestApi(RestClient):
             'OK-ACCESS-SIGN': signature,
             'OK-ACCESS-TIMESTAMP': timestamp,
             'OK-ACCESS-PASSPHRASE': self.passphrase,
+            'x-simulated-trading': self.flag,
             'Content-Type': 'application/json'
         }
         return request
@@ -266,7 +272,7 @@ class OkexRestApi(RestClient):
 
         self.add_request(
             "POST",
-            "/api/spot/v3/orders",
+            "/api/v5/trade/order",
             callback=self.on_send_order,
             data=data,
             extra=order,
@@ -284,7 +290,7 @@ class OkexRestApi(RestClient):
             "client_oid": req.orderid
         }
 
-        path = "/api/spot/v3/cancel_orders/" + req.orderid
+        path = "/api/v5/trade/cancel-order" + req.orderid
         self.add_request(
             "POST",
             path,
@@ -299,7 +305,7 @@ class OkexRestApi(RestClient):
         """"""
         self.add_request(
             "GET",
-            "/api/spot/v3/instruments",
+            "/api/v5/public/instruments",
             callback=self.on_query_contract
         )
 
@@ -307,7 +313,7 @@ class OkexRestApi(RestClient):
         """"""
         self.add_request(
             "GET",
-            "/api/spot/v3/accounts",
+            "/api/v5/account/balance",
             callback=self.on_query_account
         )
 
@@ -315,7 +321,7 @@ class OkexRestApi(RestClient):
         """"""
         self.add_request(
             "GET",
-            "/api/spot/v3/orders_pending",
+            "/api/v5/trade/orders-pending",
             callback=self.on_query_order
         )
 
@@ -323,7 +329,7 @@ class OkexRestApi(RestClient):
         """"""
         self.add_request(
             "GET",
-            "/api/general/v3/time",
+            "/api/v5/public/time",
             callback=self.on_query_time
         )
 
@@ -356,14 +362,33 @@ class OkexRestApi(RestClient):
 
     def on_query_account(self, data, request):
         """"""
-        for account_data in data:
-            account = AccountData(
-                accountid=account_data["currency"],
-                balance=float(account_data["balance"]),
-                frozen=float(account_data["hold"]),
-                gateway_name=self.gateway_name
+        for account_data in data["data"]:
+            account = OkxAccountData(
+                adjEq=account_data["adjEq"],
+                mgnRatio=account_data["mgnRatio"],
+                mmr=account_data["mmr"],
+                balance=account_data["totalEq"],
+                gateway_name='okx',
+                accountid='account',
+                frozen=0
             )
             self.gateway.on_account(account)
+
+            for detail in account_data["details"]:
+                coinDetail = CoinBlanceData(
+                    balance=detail["availBal"],
+                    availEq=detail["availEq"],
+                    cashBal=detail["cashBal"],
+                    ccy=detail["ccy"],
+                    eq=detail["eq"],
+                    frozen=detail["frozenBal"],
+                    mgnRatio=detail["mgnRatio"],
+                    mmr=detail["mmr"],
+                    upl=detail["upl"],
+                    gateway_name='okx',
+                    accountid=detail["ccy"]
+                )
+                self.gateway.on_account(coinDetail)
 
         self.gateway.write_log("账户资金查询成功")
 
@@ -389,7 +414,7 @@ class OkexRestApi(RestClient):
 
     def on_query_time(self, data, request):
         """"""
-        server_time = data["iso"]
+        server_time = data["data"][0]["ts"]
         local_time = datetime.utcnow().isoformat()
         msg = f"服务器时间：{server_time}，本机时间：{local_time}"
         self.gateway.write_log(msg)
@@ -478,7 +503,7 @@ class OkexRestApi(RestClient):
         end_time = None
 
         for i in range(10):
-            path = f"/api/spot/v3/instruments/{req.symbol}/candles"
+            path = f"/api/spot/v5/instruments/{req.symbol}/candles"
 
             # Create query params
             params = {
@@ -569,6 +594,7 @@ class OkexWebsocketApi(WebsocketClient):
         key: str,
         secret: str,
         passphrase: str,
+        flag: str,
         proxy_host: str,
         proxy_port: int
     ):
@@ -579,7 +605,11 @@ class OkexWebsocketApi(WebsocketClient):
 
         self.connect_time = int(datetime.now(UTC_TZ).strftime("%y%m%d%H%M%S"))
 
-        self.init(WEBSOCKET_HOST, proxy_host, proxy_port)
+        if flag == "0":
+            host = REAL_WS_HOST
+        else:
+            host = DEMO_TRADING_WS_HOST
+        self.init(host, proxy_host, proxy_port)
         # self.start()
 
     def unpack_data(self, data):

@@ -73,7 +73,7 @@ def main():
 
     main_engine = MainEngine(event_engine)
 
-    main_engine.add_gateway(CtpGateway)
+    # main_engine.add_gateway(CtpGateway)
     # main_engine.add_gateway(CtptestGateway)
     # main_engine.add_gateway(MiniGateway)
     # main_engine.add_gateway(MinitestGateway)
@@ -100,7 +100,7 @@ def main():
     # main_engine.add_gateway(HuobifGateway)
     # main_engine.add_gateway(HuobisGateway)    
     # main_engine.add_gateway(HuobioGateway)
-    # main_engine.add_gateway(OkexGateway)
+    main_engine.add_gateway(OkexGateway)
     # main_engine.add_gateway(OkexfGateway)
     # main_engine.add_gateway(OkexsGateway)
     # main_engine.add_gateway(OkexoGateway)

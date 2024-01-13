@@ -512,6 +512,8 @@ class AccountMonitor(BaseMonitor):
         "frozen": {"display": "冻结", "cell": BaseCell, "update": True},
         "available": {"display": "可用", "cell": BaseCell, "update": True},
         "gateway_name": {"display": "接口", "cell": BaseCell, "update": False},
+        "mmr": {"display": "维持保证金", "cell": BaseCell, "update": True},
+        "mgnRatio": {"display": "维持保证金率", "cell": BaseCell, "update": True},
     }
 
 
