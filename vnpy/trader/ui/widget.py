@@ -15,7 +15,7 @@ import numpy as np
 
 import vnpy
 from vnpy.event import Event, EventEngine
-from ..constant import Direction, Exchange, Offset, OrderType
+from ..constant import Direction, Exchange, MarginMode, Offset, OrderType
 from ..engine import MainEngine
 from ..event import (
     EVENT_TICK,
@@ -447,6 +447,7 @@ class OrderMonitor(BaseMonitor):
         "symbol": {"display": "代码", "cell": BaseCell, "update": False},
         "exchange": {"display": "交易所", "cell": EnumCell, "update": False},
         "type": {"display": "类型", "cell": EnumCell, "update": False},
+        "tdMode": {"display": "保证金类型", "cell": EnumCell, "update": True},
         "direction": {"display": "方向", "cell": DirectionCell, "update": False},
         "offset": {"display": "开平", "cell": EnumCell, "update": False},
         "price": {"display": "价格", "cell": BaseCell, "update": False},
@@ -642,6 +643,10 @@ class TradingWidget(QtWidgets.QWidget):
         self.order_type_combo = QtWidgets.QComboBox()
         self.order_type_combo.addItems(
             [order_type.value for order_type in OrderType])
+        
+        self.td_mode_combo = QtWidgets.QComboBox()
+        self.td_mode_combo.addItems(
+            [td_mode.value for td_mode in MarginMode])
 
         double_validator = QtGui.QDoubleValidator()
         double_validator.setBottom(0)
@@ -670,22 +675,24 @@ class TradingWidget(QtWidgets.QWidget):
         grid.addWidget(QtWidgets.QLabel("名称"), 2, 0)
         grid.addWidget(QtWidgets.QLabel("方向"), 3, 0)
         grid.addWidget(QtWidgets.QLabel("开平"), 4, 0)
-        grid.addWidget(QtWidgets.QLabel("类型"), 5, 0)
-        grid.addWidget(QtWidgets.QLabel("价格"), 6, 0)
-        grid.addWidget(QtWidgets.QLabel("数量"), 7, 0)
-        grid.addWidget(QtWidgets.QLabel("接口"), 8, 0)
+        grid.addWidget(QtWidgets.QLabel("保证金类型"), 5, 0)
+        grid.addWidget(QtWidgets.QLabel("类型"), 6, 0)
+        grid.addWidget(QtWidgets.QLabel("价格"), 7, 0)
+        grid.addWidget(QtWidgets.QLabel("数量"), 8, 0)
+        grid.addWidget(QtWidgets.QLabel("接口"), 9, 0)
         grid.addWidget(self.exchange_combo, 0, 1, 1, 2)
         grid.addWidget(self.symbol_line, 1, 1, 1, 2)
         grid.addWidget(self.name_line, 2, 1, 1, 2)
         grid.addWidget(self.direction_combo, 3, 1, 1, 2)
         grid.addWidget(self.offset_combo, 4, 1, 1, 2)
-        grid.addWidget(self.order_type_combo, 5, 1, 1, 2)
-        grid.addWidget(self.price_line, 6, 1, 1, 1)
-        grid.addWidget(self.price_check, 6, 2, 1, 1)
-        grid.addWidget(self.volume_line, 7, 1, 1, 2)
-        grid.addWidget(self.gateway_combo, 8, 1, 1, 2)
-        grid.addWidget(send_button, 9, 0, 1, 3)
-        grid.addWidget(cancel_button, 10, 0, 1, 3)
+        grid.addWidget(self.td_mode_combo, 5, 1, 1, 2)
+        grid.addWidget(self.order_type_combo, 6, 1, 1, 2)
+        grid.addWidget(self.price_line, 7, 1, 1, 1)
+        grid.addWidget(self.price_check, 7, 2, 1, 1)
+        grid.addWidget(self.volume_line, 8, 1, 1, 2)
+        grid.addWidget(self.gateway_combo, 9, 1, 1, 2)
+        grid.addWidget(send_button, 10, 0, 1, 3)
+        grid.addWidget(cancel_button, 11, 0, 1, 3)
 
         # Market depth display area
         bid_color = "rgb(255,174,201)"
@@ -908,6 +915,7 @@ class TradingWidget(QtWidgets.QWidget):
             exchange=Exchange(str(self.exchange_combo.currentText())),
             direction=Direction(str(self.direction_combo.currentText())),
             type=OrderType(str(self.order_type_combo.currentText())),
+            tdMode=MarginMode(str(self.td_mode_combo.currentText())),
             volume=volume,
             price=price,
             offset=Offset(str(self.offset_combo.currentText())),

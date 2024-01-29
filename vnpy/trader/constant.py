@@ -52,6 +52,8 @@ class Product(Enum):
     WARRANT = "权证"
     SPREAD = "价差"
     FUND = "基金"
+    SWAP = '永续'
+    MARGIN = '杠杆'
 
 
 class OrderType(Enum):
@@ -64,6 +66,13 @@ class OrderType(Enum):
     FAK = "FAK"
     FOK = "FOK"
     RFQ = "询价"
+
+class MarginMode(Enum):
+    """
+    Margin mode
+    """
+    CROSS = "全仓"
+    ISOLATED = "逐仓"
 
 
 class OptionType(Enum):

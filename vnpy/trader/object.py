@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from logging import INFO
 
-from .constant import Direction, Exchange, Interval, Offset, Status, Product, OptionType, OrderType
+from .constant import Direction, Exchange, Interval, MarginMode, Offset, Status, Product, OptionType, OrderType
 
 ACTIVE_STATUSES = set([Status.SUBMITTING, Status.NOTTRADED, Status.PARTTRADED])
 
@@ -111,6 +111,7 @@ class OrderData(BaseData):
     orderid: str
 
     type: OrderType = OrderType.LIMIT
+    tdMode: MarginMode = MarginMode.CROSS
     direction: Direction = None
     offset: Offset = Offset.NONE
     price: float = 0
@@ -313,6 +314,7 @@ class OrderRequest:
     exchange: Exchange
     direction: Direction
     type: OrderType
+    tdMode: MarginMode
     volume: float
     price: float = 0
     offset: Offset = Offset.NONE

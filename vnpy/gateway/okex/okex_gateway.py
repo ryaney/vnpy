@@ -23,6 +23,8 @@ from vnpy.gateway.okex.object import CoinBlanceData, OkxAccountData
 from vnpy.trader.constant import (
     Direction,
     Exchange,
+    MarginMode,
+    Offset,
     OrderType,
     Product,
     Status,
@@ -48,15 +50,15 @@ DEMO_TRADING_WS_HOST = "wss://wspap.okx.com:8443/ws/v5/business?brokerId=9999"
 
 STATUS_OKEX2VT = {
     "ordering": Status.SUBMITTING,
-    "open": Status.NOTTRADED,
-    "part_filled": Status.PARTTRADED,
+    "live": Status.NOTTRADED,
+    "partially_filled": Status.PARTTRADED,
     "filled": Status.ALLTRADED,
-    "cancelled": Status.CANCELLED,
+    "canceled": Status.CANCELLED,
     "cancelling": Status.CANCELLED,
     "failure": Status.REJECTED,
 }
 
-DIRECTION_VT2OKEX = {Direction.LONG: "buy", Direction.SHORT: "sell"}
+DIRECTION_VT2OKEX = {Direction.LONG: "long", Direction.SHORT: "short", Direction.NET: "net"}
 DIRECTION_OKEX2VT = {v: k for k, v in DIRECTION_VT2OKEX.items()}
 
 ORDERTYPE_VT2OKEX = {
@@ -64,6 +66,12 @@ ORDERTYPE_VT2OKEX = {
     OrderType.MARKET: "market"
 }
 ORDERTYPE_OKEX2VT = {v: k for k, v in ORDERTYPE_VT2OKEX.items()}
+
+TDMODE_VT2OKEX = {MarginMode.CROSS: "cross", MarginMode.ISOLATED: "isolated"}
+TDMODE_OKEX2VT = {v: k for k, v in TDMODE_VT2OKEX.items()}
+
+OFFSET_VT2OKEX = {Offset.OPEN: "buy", Offset.CLOSE: "sell"}
+OFFSET_OKEX2VT = {v: k for k, v in OFFSET_VT2OKEX.items()}
 
 INTERVAL_VT2OKEX = {
     Interval.MINUTE: "60",
@@ -254,9 +262,12 @@ class OkexRestApi(RestClient):
 
         data = {
             "client_oid": orderid,
-            "type": ORDERTYPE_VT2OKEX[req.type],
+            "ordType": ORDERTYPE_VT2OKEX[req.type],
             "side": DIRECTION_VT2OKEX[req.direction],
-            "instrument_id": req.symbol
+            "tdMode": TDMODE_VT2OKEX[req.tdMode],
+            "sz": req.volume,
+            "px": req.price,
+            "instId": req.symbol
         }
 
         if req.type == OrderType.MARKET:
@@ -303,9 +314,14 @@ class OkexRestApi(RestClient):
 
     def query_contract(self):
         """"""
+        params = {
+            "instType": 'SWAP'
+        }
+
         self.add_request(
             "GET",
             "/api/v5/public/instruments",
+            params = params,
             callback=self.on_query_contract
         )
 
@@ -335,25 +351,25 @@ class OkexRestApi(RestClient):
 
     def on_query_contract(self, data, request):
         """"""
-        for instrument_data in data:
-            symbol = instrument_data["instrument_id"]
+        for instrument_data in data["data"]:
+            symbol = instrument_data["instId"]
             contract = ContractData(
                 symbol=symbol,
                 exchange=Exchange.OKEX,
                 name=symbol,
-                product=Product.SPOT,
+                product=Product[instrument_data["instType"]],
                 size=1,
-                pricetick=float(instrument_data["tick_size"]),
-                min_volume=float(instrument_data["min_size"]),
+                pricetick=float(instrument_data["tickSz"]),
+                min_volume=float(instrument_data["minSz"]),
                 history_data=True,
                 net_position=True,
                 gateway_name=self.gateway_name
             )
             self.gateway.on_contract(contract)
 
-            instruments.add(instrument_data["instrument_id"])
-            currencies.add(instrument_data["base_currency"])
-            currencies.add(instrument_data["quote_currency"])
+            instruments.add(instrument_data["instId"])
+            currencies.add(instrument_data["baseCcy"])
+            currencies.add(instrument_data["quoteCcy"])
 
         self.gateway.write_log("合约信息查询成功")
 
@@ -394,21 +410,24 @@ class OkexRestApi(RestClient):
 
     def on_query_order(self, data, request):
         """"""
-        for order_data in data:
-            order = OrderData(
-                symbol=order_data["instrument_id"],
-                exchange=Exchange.OKEX,
-                type=ORDERTYPE_OKEX2VT[order_data["type"]],
-                orderid=order_data["client_oid"],
-                direction=DIRECTION_OKEX2VT[order_data["side"]],
-                price=float(order_data["price"]),
-                volume=float(order_data["size"]),
-                traded=float(order_data["filled_size"]),
-                datetime=generate_datetime(order_data["timestamp"]),
-                status=STATUS_OKEX2VT[order_data["status"]],
-                gateway_name=self.gateway_name,
-            )
-            self.gateway.on_order(order)
+        if data:
+            for order_data in data["data"]:
+                order = OrderData(
+                    symbol=order_data["instId"],
+                    exchange=Exchange.OKEX,
+                    type=ORDERTYPE_OKEX2VT[order_data["ordType"]],
+                    orderid=order_data["ordId"],
+                    direction=DIRECTION_OKEX2VT[order_data["posSide"]],
+                    offset=OFFSET_OKEX2VT[order_data["side"]],
+                    price=float(order_data["px"]),
+                    volume=float(order_data["sz"]),
+                    traded=float(order_data["fillSz"]),
+                    datetime=generate_datetime(order_data["cTime"]),
+                    status=STATUS_OKEX2VT[order_data["state"]],
+                    tdMode=TDMODE_OKEX2VT[order_data["tdMode"]],
+                    gateway_name=self.gateway_name,
+                )
+                self.gateway.on_order(order)
 
         self.gateway.write_log("委托信息查询成功")
 
@@ -448,12 +467,17 @@ class OkexRestApi(RestClient):
         """Websocket will push a new order status"""
         order = request.extra
 
-        error_msg = data["error_message"]
-        if error_msg:
-            order.status = Status.REJECTED
-            self.gateway.on_order(order)
-
-            self.gateway.write_log(f"委托失败：{error_msg}")
+        response = data["data"]
+        for res in response:
+            sCode = res["sCode"]
+            sMsg = res["sMsg"]
+            if sCode != '0':
+                order.status = Status.REJECTED
+                self.gateway.on_order(order)
+                self.gateway.write_log(f"委托失败：{sMsg}")
+            else:
+                order.status = Status.NOTTRADED
+                self.gateway.write_log(f"委托成功：{sMsg}")
 
     def on_cancel_order_error(
         self, exception_type: type, exception_value: Exception, tb, request: Request
@@ -614,7 +638,8 @@ class OkexWebsocketApi(WebsocketClient):
 
     def unpack_data(self, data):
         """"""
-        return json.loads(zlib.decompress(data, -zlib.MAX_WBITS))
+        # return json.loads(zlib.decompress(data, -zlib.MAX_WBITS))
+        return json.loads(data)
 
     def subscribe(self, req: SubscribeRequest):
         """
@@ -659,7 +684,7 @@ class OkexWebsocketApi(WebsocketClient):
             if event == "subscribe":
                 return
             elif event == "error":
-                msg = packet["message"]
+                msg = packet["msg"]
                 self.gateway.write_log(f"Websocket API请求异常：{msg}")
             elif event == "login":
                 self.on_login(packet)
@@ -691,12 +716,12 @@ class OkexWebsocketApi(WebsocketClient):
 
         req = {
             "op": "login",
-            "args": [
-                self.key,
-                self.passphrase,
-                timestamp,
-                signature.decode("utf-8")
-            ]
+            "args": [{
+                "apiKey": self.key,
+                "passphrase": self.passphrase,
+                "timestamp": timestamp,
+                "sign": signature.decode("utf-8")
+            }]
         }
         self.send_packet(req)
         self.callbacks['login'] = self.on_login
@@ -705,15 +730,16 @@ class OkexWebsocketApi(WebsocketClient):
         """
         Subscribe to all private topics.
         """
-        self.callbacks["spot/ticker"] = self.on_ticker
-        self.callbacks["spot/depth5"] = self.on_depth
-        self.callbacks["spot/account"] = self.on_account
-        self.callbacks["spot/order"] = self.on_order
+        self.callbacks["tickers"] = self.on_ticker
+        self.callbacks["depth5"] = self.on_depth
+        self.callbacks["account"] = self.on_account
+        self.callbacks["order"] = self.on_order
 
         # Subscribe to order update
         channels = []
         for instrument_id in instruments:
-            channel = f"spot/order:{instrument_id}"
+            # channel = f"order:{instrument_id}"
+            channel = { "channel":"order", "instId":f"{instrument_id}"}
             channels.append(channel)
 
         req = {
@@ -725,7 +751,7 @@ class OkexWebsocketApi(WebsocketClient):
         # Subscribe to account update
         channels = []
         for currency in currencies:
-            channel = f"spot/account:{currency}"
+            channel = f"account:{currency}"
             channels.append(channel)
 
         req = {
@@ -737,15 +763,20 @@ class OkexWebsocketApi(WebsocketClient):
         # Subscribe to BTC/USDT trade for keep connection alive
         req = {
             "op": "subscribe",
-            "args": ["spot/trade:BTC-USDT"]
+            "args": [
+                {
+                    "channel":"order",
+                    "instId":"BTC-USDT-SWAP"
+                }
+            ]
         }
         self.send_packet(req)
 
     def on_login(self, data: dict):
         """"""
-        success = data.get("success", False)
+        success = data["code"]
 
-        if success:
+        if success == '0':
             self.gateway.write_log("Websocket API登录成功")
             self.subscribe_topic()
 
@@ -854,6 +885,7 @@ def get_timestamp():
 
 def generate_datetime(timestamp: str) -> datetime:
     """parse timestamp into local time."""
-    dt = datetime.strptime(timestamp, "%Y-%m-%dT%H:%M:%S.%fZ")
+    timestr = datetime.fromtimestamp(int(timestamp) / 1000).strftime("%Y-%m-%dT%H:%M:%S.%fZ")
+    dt = datetime.strptime(timestr, "%Y-%m-%dT%H:%M:%S.%fZ")
     dt = UTC_TZ.localize(dt)
     return dt
