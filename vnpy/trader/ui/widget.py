@@ -163,7 +163,7 @@ class TimeCell(BaseCell):
             return
 
         content = content.astimezone(self.local_tz)
-        timestamp = content.strftime("%H:%M:%S")
+        timestamp = content.strftime("%Y-%m-%dT%H:%M:%S")
 
         millisecond = int(content.microsecond / 1000)
         if millisecond:
@@ -448,7 +448,7 @@ class OrderMonitor(BaseMonitor):
         "exchange": {"display": "交易所", "cell": EnumCell, "update": False},
         "type": {"display": "类型", "cell": EnumCell, "update": False},
         "tdMode": {"display": "保证金类型", "cell": EnumCell, "update": True},
-        "direction": {"display": "方向", "cell": DirectionCell, "update": False},
+        "direction": {"display": "方向", "cell": EnumCell, "update": False},
         "offset": {"display": "开平", "cell": EnumCell, "update": False},
         "price": {"display": "价格", "cell": BaseCell, "update": False},
         "volume": {"display": "总数量", "cell": BaseCell, "update": True},
@@ -488,12 +488,17 @@ class PositionMonitor(BaseMonitor):
     headers = {
         "symbol": {"display": "代码", "cell": BaseCell, "update": False},
         "exchange": {"display": "交易所", "cell": EnumCell, "update": False},
-        "direction": {"display": "方向", "cell": DirectionCell, "update": False},
+        "direction": {"display": "方向", "cell": EnumCell, "update": False},
         "volume": {"display": "数量", "cell": BaseCell, "update": True},
-        "yd_volume": {"display": "昨仓", "cell": BaseCell, "update": True},
-        "frozen": {"display": "冻结", "cell": BaseCell, "update": True},
         "price": {"display": "均价", "cell": BaseCell, "update": True},
-        "pnl": {"display": "盈亏", "cell": PnlCell, "update": True},
+        "pnl": {"display": "平仓订单累计收益额", "cell": PnlCell, "update": True},
+        "upl": {"display": "未实现收益", "cell": PnlCell, "update": True},
+        "mgnRatio": {"display": "保证金率", "cell": BaseCell, "update": True},
+        "mmr": {"display": "维持保证金", "cell": BaseCell, "update": True},
+        "mgnMode": {"display": "保证金模式", "cell": EnumCell, "update": True},
+        "baseBal": {"display": "交易币余额", "cell": BaseCell, "update": True},
+        "quoteBal": {"display": "计价币余额", "cell": BaseCell, "update": True},
+        "datetime": {"display": "时间", "cell": TimeCell, "update": True},
         "gateway_name": {"display": "接口", "cell": BaseCell, "update": False},
     }
 

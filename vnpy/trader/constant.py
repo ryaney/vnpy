@@ -9,9 +9,9 @@ class Direction(Enum):
     """
     Direction of order/trade/position.
     """
-    LONG = "多"
-    SHORT = "空"
-    NET = "净"
+    LONG = "开平仓模式开多"
+    SHORT = "开平仓模式开空"
+    NET = "买卖模式"
 
 
 class Offset(Enum):

@@ -277,7 +277,7 @@ class BacktesterManager(QtWidgets.QWidget):
 
     def write_log(self, msg):
         """"""
-        timestamp = datetime.now().strftime("%H:%M:%S")
+        timestamp = datetime.now().strftime("%Y-%m-%dT%H:%M:%S")
         msg = f"{timestamp}\t{msg}"
         self.log_monitor.append(msg)
 

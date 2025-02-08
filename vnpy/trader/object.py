@@ -179,12 +179,20 @@ class PositionData(BaseData):
     symbol: str
     exchange: Exchange
     direction: Direction
+    posId: str
+    datetime: datetime = None
+    mgnMode: MarginMode = MarginMode.CROSS
 
     volume: float = 0
     frozen: float = 0
     price: float = 0
     pnl: float = 0
+    upl: float = 0
     yd_volume: float = 0
+    baseBal: float = 0
+    quoteBal: float = 0
+    mgnRatio: float = 0
+    mmr: float = 0
 
     def __post_init__(self):
         """"""

@@ -34,6 +34,7 @@ from vnpy.trader.gateway import BaseGateway
 from vnpy.trader.object import (
     TickData,
     OrderData,
+    PositionData,
     TradeData,
     AccountData,
     ContractData,
@@ -44,9 +45,9 @@ from vnpy.trader.object import (
     HistoryRequest
 )
 
-REST_HOST = "https://www.okex.com"
+REST_HOST = "https://www.okx.com"
 REAL_WS_HOST = "wss://ws.okx.com:8443/ws/v5/business"
-DEMO_TRADING_WS_HOST = "wss://wspap.okx.com:8443/ws/v5/business?brokerId=9999"
+DEMO_TRADING_WS_HOST = "wss://wspap.okx.com:8443/ws/v5/business"
 
 STATUS_OKEX2VT = {
     "ordering": Status.SUBMITTING,
@@ -153,7 +154,7 @@ class OkexGateway(BaseGateway):
 
     def query_position(self):
         """"""
-        pass
+        return self.rest_api.query_position(self)
 
     def query_history(self, req: HistoryRequest):
         """"""
@@ -250,6 +251,7 @@ class OkexRestApi(RestClient):
         self.query_contract()
         self.query_account()
         self.query_order()
+        self.query_position()
 
     def _new_order_id(self):
         with self.order_count_lock:
@@ -349,8 +351,16 @@ class OkexRestApi(RestClient):
             callback=self.on_query_time
         )
 
+    def query_position(self):
+        self.add_request(
+            "GET",
+            "/api/v5/account/positions",
+            callback=self.on_query_position
+        )
+
     def on_query_contract(self, data, request):
         """"""
+        self.gateway.write_log(data)
         for instrument_data in data["data"]:
             symbol = instrument_data["instId"]
             contract = ContractData(
@@ -368,8 +378,9 @@ class OkexRestApi(RestClient):
             self.gateway.on_contract(contract)
 
             instruments.add(instrument_data["instId"])
-            currencies.add(instrument_data["baseCcy"])
-            currencies.add(instrument_data["quoteCcy"])
+            if instrument_data["ctType"] == 'linear':
+                currencies.add(instrument_data["ctValCcy"])
+            currencies.add(instrument_data["settleCcy"])
 
         self.gateway.write_log("合约信息查询成功")
 
@@ -430,6 +441,32 @@ class OkexRestApi(RestClient):
                 self.gateway.on_order(order)
 
         self.gateway.write_log("委托信息查询成功")
+
+    def on_query_position(self, data, request):
+        """"""
+        if data:
+            for position_data in data["data"]:
+                position = PositionData(
+                    symbol=position_data["instId"],
+                    exchange=Exchange.OKEX,
+                    posId=position_data["posId"],
+                    direction=DIRECTION_OKEX2VT[position_data["posSide"]],
+                    price=float(position_data["avgPx"]),
+                    volume=float(position_data["pos"]),
+                    upl=float(position_data["upl"]),
+                    pnl=float(position_data["pnl"]),
+                    mmr=float(position_data["mmr"]),
+                    mgnRatio=float(position_data["mgnRatio"]),
+                    datetime=generate_datetime(position_data["cTime"]),
+                    mgnMode=TDMODE_OKEX2VT[position_data["mgnMode"]],
+                    gateway_name=self.gateway_name,
+                    baseBal=float(position_data["baseBal"] if position_data["baseBal"] != '' else 0),
+                    quoteBal=float(position_data["quoteBal"] if position_data["quoteBal"] != '' else 0),
+                    frozen=0,
+                    yd_volume=0,
+                )
+                self.gateway.on_position(position)
+        self.gateway.write_log("持仓信息查询成功")
 
     def on_query_time(self, data, request):
         """"""
@@ -679,13 +716,15 @@ class OkexWebsocketApi(WebsocketClient):
 
     def on_packet(self, packet: dict):
         """"""
+        self.gateway.write_log(packet)
         if "event" in packet:
             event = packet["event"]
             if event == "subscribe":
                 return
             elif event == "error":
                 msg = packet["msg"]
-                self.gateway.write_log(f"Websocket API请求异常：{msg}")
+                code = packet["code"]
+                self.gateway.write_log(f"Websocket API请求异常：{msg}, code:{code}")
             elif event == "login":
                 self.on_login(packet)
         else:
@@ -739,7 +778,7 @@ class OkexWebsocketApi(WebsocketClient):
         channels = []
         for instrument_id in instruments:
             # channel = f"order:{instrument_id}"
-            channel = { "channel":"order", "instId":f"{instrument_id}"}
+            channel = { "channel":"sprd-orders", "sprdId":f"{instrument_id}"}
             channels.append(channel)
 
         req = {
@@ -751,7 +790,10 @@ class OkexWebsocketApi(WebsocketClient):
         # Subscribe to account update
         channels = []
         for currency in currencies:
-            channel = f"account:{currency}"
+            channel = {
+                "channel": "account",
+                "ccy" : f"{currency}"
+            }
             channels.append(channel)
 
         req = {
@@ -765,8 +807,8 @@ class OkexWebsocketApi(WebsocketClient):
             "op": "subscribe",
             "args": [
                 {
-                    "channel":"order",
-                    "instId":"BTC-USDT-SWAP"
+                    "channel":"sprd-orders",
+                    "sprdId":"BTC-USDT-SWAP"
                 }
             ]
         }
