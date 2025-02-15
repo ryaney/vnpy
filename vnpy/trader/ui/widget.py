@@ -514,12 +514,16 @@ class AccountMonitor(BaseMonitor):
 
     headers = {
         "accountid": {"display": "账号", "cell": BaseCell, "update": False},
-        "balance": {"display": "余额", "cell": BaseCell, "update": True},
+        "balance": {"display": "可用余额", "cell": BaseCell, "update": True},
+        "cashBal": {"display": "余额", "cell": BaseCell, "update": True},
+        "equity": {"display": "权益", "cell": BaseCell, "update": True},
         "frozen": {"display": "冻结", "cell": BaseCell, "update": True},
         "available": {"display": "可用", "cell": BaseCell, "update": True},
-        "gateway_name": {"display": "接口", "cell": BaseCell, "update": False},
         "mmr": {"display": "维持保证金", "cell": BaseCell, "update": True},
         "mgnRatio": {"display": "维持保证金率", "cell": BaseCell, "update": True},
+        "profit": {"display": "收益额", "cell": BaseCell, "update": True},
+        "profitRate": {"display": "收益率", "cell": BaseCell, "update": True},
+        "gateway_name": {"display": "接口", "cell": BaseCell, "update": False},
     }
 
 

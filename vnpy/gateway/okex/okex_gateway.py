@@ -46,8 +46,12 @@ from vnpy.trader.object import (
 )
 
 REST_HOST = "https://www.okx.com"
-REAL_WS_HOST = "wss://ws.okx.com:8443/ws/v5/business"
-DEMO_TRADING_WS_HOST = "wss://wspap.okx.com:8443/ws/v5/business"
+REAL_WS_PUB_HOST = "wss://ws.okx.com:8443/ws/v5/public"
+REAL_WS_PRIVATE_HOST = "wss://ws.okx.com:8443/ws/v5/private"
+REAL_WS_BIZ_HOST = "wss://ws.okx.com:8443/ws/v5/business"
+DEMO_TRADING_WS_PUB_HOST = "wss://wspap.okx.com:8443/ws/v5/public"
+DEMO_TRADING_WS_PRIVATE_HOST = "wss://wspap.okx.com:8443/ws/v5/private"
+DEMO_TRADING_WS_BIZ_HOST = "wss://wspap.okx.com:8443/ws/v5/business"
 
 STATUS_OKEX2VT = {
     "ordering": Status.SUBMITTING,
@@ -114,6 +118,8 @@ class OkexGateway(BaseGateway):
 
         self.rest_api = OkexRestApi(self)
         self.ws_api = OkexWebsocketApi(self)
+        self.pub_api = OkexWebsocketPublicApi(self)
+        self.biz_api = OkexWebsocketBizApi(self)
 
         self.orders = {}
 
@@ -134,11 +140,25 @@ class OkexGateway(BaseGateway):
 
         self.rest_api.connect(key, secret, passphrase,
                               session_number, proxy_host, proxy_port)
-        self.ws_api.connect(key, secret, passphrase, flag, proxy_host, proxy_port)
+
+        if flag == "0":
+            bizHost = REAL_WS_BIZ_HOST
+            pubHost = REAL_WS_PUB_HOST
+            priHost = REAL_WS_PRIVATE_HOST
+        else:
+            bizHost = DEMO_TRADING_WS_BIZ_HOST
+            pubHost = DEMO_TRADING_WS_PUB_HOST
+            priHost = DEMO_TRADING_WS_PRIVATE_HOST
+
+        self.ws_api.connect(key, secret, passphrase, priHost, proxy_host, proxy_port)
+        self.pub_api.connect(key, secret, passphrase, pubHost, proxy_host, proxy_port)
+        self.biz_api.connect(key, secret, passphrase, bizHost, proxy_host, proxy_port)
 
     def subscribe(self, req: SubscribeRequest):
         """"""
         self.ws_api.subscribe(req)
+        self.pub_api.subscribe(req)
+        self.biz_api.subscribe(req)
 
     def send_order(self, req: OrderRequest):
         """"""
@@ -164,6 +184,8 @@ class OkexGateway(BaseGateway):
         """"""
         self.rest_api.stop()
         self.ws_api.stop()
+        self.pub_api.stop()
+        self.biz_api.stop()
 
     def on_order(self, order: OrderData):
         """"""
@@ -378,26 +400,28 @@ class OkexRestApi(RestClient):
             self.gateway.on_contract(contract)
 
             instruments.add(instrument_data["instId"])
-            if instrument_data["ctType"] == 'linear':
-                currencies.add(instrument_data["ctValCcy"])
-            currencies.add(instrument_data["settleCcy"])
 
         self.gateway.write_log("合约信息查询成功")
 
         # Start websocket api after instruments data collected
         self.gateway.ws_api.start()
+        self.gateway.biz_api.start()
+        self.gateway.pub_api.start()
 
     def on_query_account(self, data, request):
         """"""
         for account_data in data["data"]:
             account = OkxAccountData(
-                adjEq=account_data["adjEq"],
+                equity=account_data["adjEq"],
                 mgnRatio=account_data["mgnRatio"],
                 mmr=account_data["mmr"],
                 balance=account_data["totalEq"],
+                cashBal=0,
                 gateway_name='okx',
                 accountid='account',
-                frozen=0
+                frozen=0,
+                profit=0,
+                profitRate=0
             )
             self.gateway.on_account(account)
 
@@ -407,14 +431,17 @@ class OkexRestApi(RestClient):
                     availEq=detail["availEq"],
                     cashBal=detail["cashBal"],
                     ccy=detail["ccy"],
-                    eq=detail["eq"],
+                    equity=detail["eq"],
                     frozen=detail["frozenBal"],
                     mgnRatio=detail["mgnRatio"],
                     mmr=detail["mmr"],
                     upl=detail["upl"],
                     gateway_name='okx',
-                    accountid=detail["ccy"]
+                    accountid=detail["ccy"],
+                    profit=detail['totalPnl'],
+                    profitRate=detail['totalPnlRatio']
                 )
+                currencies.add(coinDetail.ccy)
                 self.gateway.on_account(coinDetail)
 
         self.gateway.write_log("账户资金查询成功")
@@ -655,7 +682,7 @@ class OkexWebsocketApi(WebsocketClient):
         key: str,
         secret: str,
         passphrase: str,
-        flag: str,
+        host: str,
         proxy_host: str,
         proxy_port: int
     ):
@@ -666,10 +693,6 @@ class OkexWebsocketApi(WebsocketClient):
 
         self.connect_time = int(datetime.now(UTC_TZ).strftime("%y%m%d%H%M%S"))
 
-        if flag == "0":
-            host = REAL_WS_HOST
-        else:
-            host = DEMO_TRADING_WS_HOST
         self.init(host, proxy_host, proxy_port)
         # self.start()
 
@@ -679,31 +702,7 @@ class OkexWebsocketApi(WebsocketClient):
         return json.loads(data)
 
     def subscribe(self, req: SubscribeRequest):
-        """
-        Subscribe to tick data upate.
-        """
-        self.subscribed[req.vt_symbol] = req
-
-        tick = TickData(
-            symbol=req.symbol,
-            exchange=req.exchange,
-            name=req.symbol,
-            datetime=datetime.now(UTC_TZ),
-            gateway_name=self.gateway_name,
-        )
-        self.ticks[req.symbol] = tick
-
-        channel_ticker = f"spot/ticker:{req.symbol}"
-        channel_depth = f"spot/depth5:{req.symbol}"
-
-        self.callbacks[channel_ticker] = self.on_ticker
-        self.callbacks[channel_depth] = self.on_depth
-
-        req = {
-            "op": "subscribe",
-            "args": [channel_ticker, channel_depth]
-        }
-        self.send_packet(req)
+        """"""
 
     def on_connected(self):
         """"""
@@ -728,13 +727,17 @@ class OkexWebsocketApi(WebsocketClient):
             elif event == "login":
                 self.on_login(packet)
         else:
-            channel = packet["table"]
+            channel = packet["arg"]['channel']
             data = packet["data"]
             callback = self.callbacks.get(channel, None)
 
             if callback:
                 for d in data:
-                    callback(d)
+                    if "details" in d:
+                        for dt in d['details']:
+                            callback(dt)
+                    else:
+                       callback(d)
 
     def on_error(self, exception_type: type, exception_value: Exception, tb):
         """"""
@@ -769,23 +772,7 @@ class OkexWebsocketApi(WebsocketClient):
         """
         Subscribe to all private topics.
         """
-        self.callbacks["tickers"] = self.on_ticker
-        self.callbacks["depth5"] = self.on_depth
         self.callbacks["account"] = self.on_account
-        self.callbacks["order"] = self.on_order
-
-        # Subscribe to order update
-        channels = []
-        for instrument_id in instruments:
-            # channel = f"order:{instrument_id}"
-            channel = { "channel":"sprd-orders", "sprdId":f"{instrument_id}"}
-            channels.append(channel)
-
-        req = {
-            "op": "subscribe",
-            "args": channels
-        }
-        self.send_packet(req)
 
         # Subscribe to account update
         channels = []
@@ -799,18 +786,6 @@ class OkexWebsocketApi(WebsocketClient):
         req = {
             "op": "subscribe",
             "args": channels
-        }
-        self.send_packet(req)
-
-        # Subscribe to BTC/USDT trade for keep connection alive
-        req = {
-            "op": "subscribe",
-            "args": [
-                {
-                    "channel":"sprd-orders",
-                    "sprdId":"BTC-USDT-SWAP"
-                }
-            ]
         }
         self.send_packet(req)
 
@@ -829,17 +804,17 @@ class OkexWebsocketApi(WebsocketClient):
 
     def on_ticker(self, d):
         """"""
-        symbol = d["instrument_id"]
+        symbol = d['instId']
         tick = self.ticks.get(symbol, None)
         if not tick:
             return
 
         tick.last_price = float(d["last"])
-        tick.open_price = float(d["open_24h"])
-        tick.high_price = float(d["high_24h"])
-        tick.low_price = float(d["low_24h"])
-        tick.volume = float(d["base_volume_24h"])
-        tick.datetime = generate_datetime(d["timestamp"])
+        tick.open_price = float(d["open24h"])
+        tick.high_price = float(d["high24h"])
+        tick.low_price = float(d["low24h"])
+        tick.volume = float(d["volCcy24h"])
+        tick.datetime = generate_datetime(d["ts"])
         self.gateway.on_tick(copy(tick))
 
     def on_depth(self, d):
@@ -901,16 +876,125 @@ class OkexWebsocketApi(WebsocketClient):
         )
         self.gateway.on_trade(trade)
 
-    def on_account(self, d):
+    def on_account(self, detail):
         """"""
-        account = AccountData(
-            accountid=d["currency"],
-            balance=float(d["balance"]),
-            frozen=float(d["hold"]),
+        account = CoinBlanceData(
+            balance=detail["availBal"],
+            availEq=detail["availEq"],
+            cashBal=detail["cashBal"],
+            ccy=detail["ccy"],
+            equity=detail["eq"],
+            frozen=detail["frozenBal"],
+            mgnRatio=detail["mgnRatio"],
+            mmr=detail["mmr"],
+            upl=detail["upl"],
+            accountid=detail["ccy"],
+            profit=detail['totalPnl'],
+            profitRate=detail['totalPnlRatio'],
             gateway_name=self.gateway_name
         )
 
         self.gateway.on_account(copy(account))
+
+class OkexWebsocketPublicApi(OkexWebsocketApi):
+    """"""
+    def __init__(self, gateway):
+        """"""
+        super(OkexWebsocketPublicApi, self).__init__(gateway)
+
+    def subscribe(self, req: SubscribeRequest):
+        """
+        Subscribe to tick data upate.
+        """
+        self.subscribed[req.vt_symbol] = req
+
+        tick = TickData(
+            symbol=req.symbol,
+            exchange=req.exchange,
+            name=req.symbol,
+            datetime=datetime.now(UTC_TZ),
+            gateway_name=self.gateway_name,
+        )
+        self.ticks[req.symbol] = tick
+
+        channel_ticker = f"tickers:{req.symbol}"
+        channel_depth = f"books:{req.symbol}"
+
+        self.callbacks[channel_ticker] = self.on_ticker
+        self.callbacks[channel_depth] = self.on_depth
+
+        req = {
+            "op": "subscribe",
+            "args": [channel_ticker, channel_depth]
+        }
+        self.send_packet(req)
+
+    def on_connected(self):
+        """"""
+        self.gateway.write_log("Websocket API连接成功")
+        data = {
+            "code" : '0'
+        }
+        self.on_login(data) 
+
+    def subscribe_topic(self):
+        """
+        Subscribe to all private topics.
+        """
+        self.callbacks["tickers"] = self.on_ticker
+        self.callbacks["depth5"] = self.on_depth
+
+        # Subscribe to order update
+        channels = []
+        for instrument_id in instruments:
+            # channel = f"order:{instrument_id}"
+            channel_ticker = {"channel":"tickers", "instId":f"{instrument_id}"}
+            channel_depth = {"channel":"books", "instId":f"{instrument_id}"}
+            channels.append(channel_ticker)
+            channels.append(channel_depth)
+
+        req = {
+            "op": "subscribe",
+            "args": channels
+        }
+        self.send_packet(req)
+
+class OkexWebsocketBizApi(OkexWebsocketApi):
+    """"""
+    def __init__(self, gateway):
+        """"""
+        super(OkexWebsocketBizApi, self).__init__(gateway)
+
+    def subscribe_topic(self):
+        """
+        Subscribe to all private topics.
+        """
+        self.callbacks["order"] = self.on_order
+
+        # Subscribe to order update
+        channels = []
+        for instrument_id in instruments:
+            # channel = f"order:{instrument_id}"
+            channel = { "channel":"sprd-orders", "sprdId":f"{instrument_id}"}
+            channels.append(channel)
+
+        req = {
+            "op": "subscribe",
+            "args": channels
+        }
+        self.send_packet(req)
+
+        # Subscribe to BTC/USDT trade for keep connection alive
+        req = {
+            "op": "subscribe",
+            "args": [
+                {
+                    "channel":"sprd-orders",
+                    "sprdId":"BTC-USDT"
+                }
+            ]
+        }
+        self.send_packet(req)
 
 
 def generate_signature(msg: str, secret_key: str):

@@ -6,13 +6,16 @@ class OkxAccountData(BaseData):
     # 美金层面权益
     balance: float
     # 美金层面有效保证金,适用于跨币种保证金模式/组合保证金模式
-    adjEq: float
+    equity: float
     # 美金层面维持保证金,适用于跨币种保证金模式/组合保证金模式
     mmr: float
     # 美金层面保证金率,适用于跨币种保证金模式/组合保证金模式
     mgnRatio: float
     accountid: str
     frozen: float
+    profit: float
+    profitRate: float
+    cashBal: float
 
     def __post_init__(self):
         """"""
@@ -30,7 +33,7 @@ class CoinBlanceData(BaseData):
     # 币种
     ccy: str
     # 币种总权益
-    eq: float
+    equity: float
     # 保证金率，衡量账户内某项资产风险的指标,适用于单币种保证金模式
     mgnRatio: float
     mmr: float
@@ -38,6 +41,8 @@ class CoinBlanceData(BaseData):
     accountid: str
     # 币种占用金额
     frozen: float
+    profit: float
+    profitRate: float
 
     def __post_init__(self):
         """"""
