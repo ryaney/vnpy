@@ -23,10 +23,12 @@ from vnpy.gateway.okex.object import CoinBlanceData, OkxAccountData
 from vnpy.trader.constant import (
     Direction,
     Exchange,
+    InstType,
     MarginMode,
     Offset,
     OrderType,
     Product,
+    Side,
     Status,
     Interval
 )
@@ -63,8 +65,14 @@ STATUS_OKEX2VT = {
     "failure": Status.REJECTED,
 }
 
-DIRECTION_VT2OKEX = {Direction.LONG: "long", Direction.SHORT: "short", Direction.NET: "net"}
+DIRECTION_VT2OKEX = {Direction.LONG: "long", Direction.SHORT: "short", Direction.NET: "net", Direction.NONE: ""}
 DIRECTION_OKEX2VT = {v: k for k, v in DIRECTION_VT2OKEX.items()}
+
+SIDE_VT2OKEX = {Side.BUY: "buy", Side.SELL: "sell"}
+SIDE_OKEX2VT = {v: k for k, v in SIDE_VT2OKEX.items()}
+
+INSTTYPE_VT2OKEX = {InstType.SPOT: "spot", InstType.MARGIN: "margin", InstType.FUTURES: "futures", InstType.SWAP: "swap", InstType.OPTION: "option", InstType.ANY: "any"}
+INSTTYPE_OKEX2VT = {v: k for k, v in INSTTYPE_VT2OKEX.items()}
 
 ORDERTYPE_VT2OKEX = {
     OrderType.LIMIT: "limit",
@@ -79,9 +87,9 @@ OFFSET_VT2OKEX = {Offset.OPEN: "buy", Offset.CLOSE: "sell"}
 OFFSET_OKEX2VT = {v: k for k, v in OFFSET_VT2OKEX.items()}
 
 INTERVAL_VT2OKEX = {
-    Interval.MINUTE: "60",
-    Interval.HOUR: "3600",
-    Interval.DAILY: "86400",
+    Interval.MINUTE: "1m",
+    Interval.HOUR: "1H",
+    Interval.DAILY: "24H",
 }
 
 TIMEDELTA_MAP = {
@@ -287,7 +295,8 @@ class OkexRestApi(RestClient):
         data = {
             "client_oid": orderid,
             "ordType": ORDERTYPE_VT2OKEX[req.type],
-            "side": DIRECTION_VT2OKEX[req.direction],
+            "posSide": DIRECTION_VT2OKEX[req.direction],
+            "side": SIDE_VT2OKEX[req.side],
             "tdMode": TDMODE_VT2OKEX[req.tdMode],
             "sz": req.volume,
             "px": req.price,
@@ -382,7 +391,6 @@ class OkexRestApi(RestClient):
 
     def on_query_contract(self, data, request):
         """"""
-        self.gateway.write_log(data)
         for instrument_data in data["data"]:
             symbol = instrument_data["instId"]
             contract = ContractData(
@@ -401,7 +409,7 @@ class OkexRestApi(RestClient):
 
             instruments.add(instrument_data["instId"])
 
-        self.gateway.write_log("合约信息查询成功")
+        self.gateway.write_log(f"合约:{symbol} 信息查询成功")
 
         # Start websocket api after instruments data collected
         self.gateway.ws_api.start()
@@ -481,7 +489,7 @@ class OkexRestApi(RestClient):
                     price=float(position_data["avgPx"]),
                     volume=float(position_data["pos"]),
                     upl=float(position_data["upl"]),
-                    pnl=float(position_data["pnl"]),
+                    pnl=float(position_data["pnl"] if position_data["pnl"] != '' else 0),
                     mmr=float(position_data["mmr"]),
                     mgnRatio=float(position_data["mgnRatio"]),
                     datetime=generate_datetime(position_data["cTime"]),
@@ -588,22 +596,23 @@ class OkexRestApi(RestClient):
     def query_history(self, req: HistoryRequest):
         """"""
         buf = {}
-        end_time = None
+        start_time = int(round(datetime.timestamp(req.start) * 1000))
+        end_time = int(round(datetime.timestamp(req.end) * 1000))
 
-        for i in range(10):
-            path = f"/api/spot/v5/instruments/{req.symbol}/candles"
+        path = f"/api/v5/market/history-candles"
 
-            # Create query params
-            params = {
-                "granularity": INTERVAL_VT2OKEX[req.interval]
-            }
+        # Create query params
+        params = {
+            "bar": INTERVAL_VT2OKEX[req.interval],
+            "instId": req.symbol
+        }
 
-            if end_time:
-                end = datetime.strptime(end_time, "%Y-%m-%dT%H:%M:%S.%fZ")
-                start = end - TIMEDELTA_MAP[req.interval] * 200
+        startTime = start_time
+        endTime = startTime + (TIMEDELTA_MAP[req.interval]).seconds * 100 * 1000
+        while endTime < end_time:
 
-                params["start"] = start.strftime("%Y-%m-%dT%H:%M:%S.%fZ")
-                params["end"] = end.strftime("%Y-%m-%dT%H:%M:%S.%fZ")
+            params["before"] = startTime
+            params["after"] = endTime
 
             # Get response from server
             resp = self.request(
@@ -618,20 +627,23 @@ class OkexRestApi(RestClient):
                 self.gateway.write_log(msg)
                 break
             else:
-                data = resp.json()
-                if not data:
+                text = resp.json()
+                if not text:
                     msg = f"获取历史数据为空"
                     break
 
+                data = text['data']
                 for l in data:
-                    ts, o, h, l, c, v = l
+                    ts, o, h, l, c, vol, volCcy, volCcyQuote, confirm = l
                     dt = generate_datetime(ts)
                     bar = BarData(
                         symbol=req.symbol,
                         exchange=req.exchange,
                         datetime=dt,
                         interval=req.interval,
-                        volume=float(v),
+                        volume=float(vol),
+                        volCcy=float(volCcy),
+                        volCcyQuote=float(volCcyQuote),
                         open_price=float(o),
                         high_price=float(h),
                         low_price=float(l),
@@ -646,7 +658,8 @@ class OkexRestApi(RestClient):
                 self.gateway.write_log(msg)
 
                 # Update start time
-                end_time = begin
+                startTime = int(end)
+                endTime = int(end) + (TIMEDELTA_MAP[req.interval]).seconds * 100 * 1000
 
         index = list(buf.keys())
         index.sort()
@@ -702,7 +715,19 @@ class OkexWebsocketApi(WebsocketClient):
         return json.loads(data)
 
     def subscribe(self, req: SubscribeRequest):
-        """"""
+        """
+        Subscribe to tick data upate.
+        """
+        instType = INSTTYPE_VT2OKEX[req.instType]
+        channel_order = {"channel":"orders", "instType":f"{instType}", "instId":f"{req.symbol}"}
+
+        self.callbacks["order"] = self.on_order
+
+        req = {
+            "op": "subscribe",
+            "args": [channel_order]
+        }
+        self.send_packet(req)
 
     def on_connected(self):
         """"""
@@ -715,7 +740,6 @@ class OkexWebsocketApi(WebsocketClient):
 
     def on_packet(self, packet: dict):
         """"""
-        self.gateway.write_log(packet)
         if "event" in packet:
             event = packet["event"]
             if event == "subscribe":
@@ -814,6 +838,10 @@ class OkexWebsocketApi(WebsocketClient):
         tick.high_price = float(d["high24h"])
         tick.low_price = float(d["low24h"])
         tick.volume = float(d["volCcy24h"])
+        tick.bid_price_1 = float(d["bidPx"])
+        tick.bid_volume_1 = float(d["bidSz"])
+        tick.ask_price_1 = float(d["askPx"])
+        tick.ask_volume_1 = float(d["askSz"])
         tick.datetime = generate_datetime(d["ts"])
         self.gateway.on_tick(copy(tick))
 
@@ -842,11 +870,12 @@ class OkexWebsocketApi(WebsocketClient):
     def on_order(self, d):
         """"""
         order = OrderData(
-            symbol=d["instrument_id"],
+            symbol=d["instId"],
             exchange=Exchange.OKEX,
             type=ORDERTYPE_OKEX2VT[d["type"]],
             orderid=d["client_oid"],
-            direction=DIRECTION_OKEX2VT[d["side"]],
+            direction=DIRECTION_OKEX2VT[d["posDide"]],
+            side=SIDE_OKEX2VT[d["side"]],
             price=float(d["price"]),
             volume=float(d["size"]),
             traded=float(d["filled_size"]),
@@ -917,11 +946,11 @@ class OkexWebsocketPublicApi(OkexWebsocketApi):
         )
         self.ticks[req.symbol] = tick
 
-        channel_ticker = f"tickers:{req.symbol}"
-        channel_depth = f"books:{req.symbol}"
+        channel_ticker = {"channel":"tickers", "instId":f"{req.symbol}"}
+        channel_depth = {"channel":"books", "instId":f"{req.symbol}"}
 
-        self.callbacks[channel_ticker] = self.on_ticker
-        self.callbacks[channel_depth] = self.on_depth
+        self.callbacks["tickers"] = self.on_ticker
+        self.callbacks["depth5"] = self.on_depth
 
         req = {
             "op": "subscribe",

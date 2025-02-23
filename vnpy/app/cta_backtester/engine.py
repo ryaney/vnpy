@@ -1,5 +1,6 @@
 import os
 import importlib
+import sys
 import traceback
 from datetime import datetime
 from threading import Thread
@@ -415,6 +416,7 @@ class BacktesterEngine(BaseEngine):
         except Exception:
             msg = f"数据下载失败，触发异常：\n{traceback.format_exc()}"
             self.write_log(msg)
+            sys.stderr.write(msg)
 
         # Clear thread object handler.
         self.thread = None

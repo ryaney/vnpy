@@ -70,10 +70,12 @@ class BacktesterManager(QtWidgets.QWidget):
         self.class_combo = QtWidgets.QComboBox()
 
         self.symbol_line = QtWidgets.QLineEdit("IF88.CFFEX")
+        self.symbol_line.setFixedWidth(150)
 
         self.interval_combo = QtWidgets.QComboBox()
         for interval in Interval:
             self.interval_combo.addItem(interval.value)
+        self.interval_combo.setFixedWidth(150)
 
         end_dt = datetime.now()
         start_dt = end_dt - timedelta(days=3 * 365)
@@ -97,6 +99,7 @@ class BacktesterManager(QtWidgets.QWidget):
 
         self.inverse_combo = QtWidgets.QComboBox()
         self.inverse_combo.addItems(["正向", "反向"])
+        self.inverse_combo.setFixedWidth(150)
 
         backtesting_button = QtWidgets.QPushButton("开始回测")
         backtesting_button.clicked.connect(self.start_backtesting)

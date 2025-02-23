@@ -4,6 +4,12 @@ General constant string used in VN Trader.
 
 from enum import Enum
 
+class Side(Enum):
+    """
+    Side of order/trade/position.
+    """
+    BUY = "买入"
+    SELL = "卖出"
 
 class Direction(Enum):
     """
@@ -12,7 +18,18 @@ class Direction(Enum):
     LONG = "开平仓模式开多"
     SHORT = "开平仓模式开空"
     NET = "买卖模式"
+    NONE = "其他模式不需要direction"
 
+class InstType(Enum):
+    """
+    InstType of instId
+    """
+    SPOT = "币币"
+    MARGIN = "币币杠杆"
+    SWAP = "永续合约"
+    FUTURES = "交割合约"
+    OPTION = "期权"
+    ANY = "全部"
 
 class Offset(Enum):
     """

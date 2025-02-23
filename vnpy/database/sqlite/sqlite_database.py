@@ -41,6 +41,8 @@ class DbBarData(Model):
     interval: str = CharField()
 
     volume: float = FloatField()
+    volCcy: float = FloatField()
+    volCcyQuote: float = FloatField()
     open_interest: float = FloatField()
     open_price: float = FloatField()
     high_price: float = FloatField()
@@ -63,6 +65,8 @@ class DbTickData(Model):
 
     name: str = CharField()
     volume: float = FloatField()
+    volCcy: float = FloatField()
+    volCcyQuote: float = FloatField()
     open_interest: float = FloatField()
     last_price: float = FloatField()
     last_volume: float = FloatField()
@@ -111,6 +115,14 @@ class DbBarOverview(Model):
     symbol: str = CharField()
     exchange: str = CharField()
     interval: str = CharField()
+    volume: str = CharField()
+    volCcy: str = CharField()
+    volCcyQuote: str = CharField()
+    openInterest: str = CharField()
+    openPrice: str = CharField()
+    highPrice: str = CharField()
+    lowPrice: str = CharField()
+    closePrice: str = CharField()
     count: int = IntegerField()
     start: datetime = DateTimeField()
     end: datetime = DateTimeField()
@@ -136,6 +148,14 @@ class SqliteDatabase(BaseDatabase):
         symbol = bar.symbol
         exchange = bar.exchange
         interval = bar.interval
+        volume = bar.volume
+        volCcy = bar.volCcy
+        volCcyQuote = bar.volCcyQuote
+        openInterest = bar.open_interest
+        openPrice = bar.open_price
+        highPrice = bar.high_price
+        lowPrice = bar.low_price
+        closePrice = bar.close_price
 
         # Convert bar object to dict and adjust timezone
         data = []
@@ -160,6 +180,14 @@ class SqliteDatabase(BaseDatabase):
             DbBarOverview.symbol == symbol,
             DbBarOverview.exchange == exchange.value,
             DbBarOverview.interval == interval.value,
+            DbBarOverview.volume == volume,
+            DbBarOverview.volCcy == volCcy,
+            DbBarOverview.volCcyQuote == volCcyQuote,
+            DbBarOverview.openInterest == openInterest,
+            DbBarOverview.openPrice == openPrice,
+            DbBarOverview.highPrice == highPrice,
+            DbBarOverview.lowPrice == lowPrice,
+            DbBarOverview.closePrice == closePrice,
         )
 
         if not overview:
@@ -167,6 +195,14 @@ class SqliteDatabase(BaseDatabase):
             overview.symbol = symbol
             overview.exchange = exchange.value
             overview.interval = interval.value
+            overview.volume = volume
+            overview.volCcy = volCcy
+            overview.volCcyQuote = volCcyQuote
+            overview.openInterest = openInterest
+            overview.openPrice = openPrice
+            overview.highPrice = highPrice
+            overview.lowPrice = lowPrice
+            overview.closePrice = closePrice
             overview.start = bars[0].datetime
             overview.end = bars[-1].datetime
             overview.count = len(bars)
@@ -181,7 +217,7 @@ class SqliteDatabase(BaseDatabase):
             )
             overview.count = s.count()
 
-        overview.save()
+        overview.replace()
 
     def save_tick_data(self, ticks: List[TickData]) -> bool:
         """"""

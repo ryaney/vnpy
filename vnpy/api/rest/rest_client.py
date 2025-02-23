@@ -318,7 +318,8 @@ class RestClient(object):
             data,
             headers
         )
-        request = self.sign(request)
+        if method != 'GET':
+            request = self.sign(request)
 
         url = self.make_full_url(request.path)
 

@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from logging import INFO
 
-from .constant import Direction, Exchange, Interval, MarginMode, Offset, Status, Product, OptionType, OrderType
+from .constant import Direction, Exchange, Interval, MarginMode, Offset, Side, Status, Product, OptionType, OrderType
 
 ACTIVE_STATUSES = set([Status.SUBMITTING, Status.NOTTRADED, Status.PARTTRADED])
 
@@ -88,6 +88,8 @@ class BarData(BaseData):
 
     interval: Interval = None
     volume: float = 0
+    volCcy: float = 0
+    volCcyQuote: float = 0
     open_interest: float = 0
     open_price: float = 0
     high_price: float = 0
@@ -305,6 +307,7 @@ class SubscribeRequest:
     """
 
     symbol: str
+    instType: str
     exchange: Exchange
 
     def __post_init__(self):
@@ -321,6 +324,7 @@ class OrderRequest:
     symbol: str
     exchange: Exchange
     direction: Direction
+    side: Side
     type: OrderType
     tdMode: MarginMode
     volume: float

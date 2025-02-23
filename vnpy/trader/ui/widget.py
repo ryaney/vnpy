@@ -15,7 +15,7 @@ import numpy as np
 
 import vnpy
 from vnpy.event import Event, EventEngine
-from ..constant import Direction, Exchange, MarginMode, Offset, OrderType
+from ..constant import Direction, Exchange, InstType, MarginMode, Offset, OrderType, Side
 from ..engine import MainEngine
 from ..event import (
     EVENT_TICK,
@@ -642,9 +642,16 @@ class TradingWidget(QtWidgets.QWidget):
         self.name_line = QtWidgets.QLineEdit()
         self.name_line.setReadOnly(True)
 
+        self.inst_type_combo = QtWidgets.QComboBox()
+        self.inst_type_combo.addItems([instType.value for instType in InstType])
+
         self.direction_combo = QtWidgets.QComboBox()
         self.direction_combo.addItems(
-            [Direction.LONG.value, Direction.SHORT.value])
+            [Direction.NONE.value, Direction.LONG.value, Direction.SHORT.value])
+
+        self.side_combo = QtWidgets.QComboBox()
+        self.side_combo.addItems(
+            [Side.BUY.value, Side.SELL.value])
 
         self.offset_combo = QtWidgets.QComboBox()
         self.offset_combo.addItems([offset.value for offset in Offset])
@@ -682,26 +689,28 @@ class TradingWidget(QtWidgets.QWidget):
         grid.addWidget(QtWidgets.QLabel("交易所"), 0, 0)
         grid.addWidget(QtWidgets.QLabel("代码"), 1, 0)
         grid.addWidget(QtWidgets.QLabel("名称"), 2, 0)
-        grid.addWidget(QtWidgets.QLabel("方向"), 3, 0)
-        grid.addWidget(QtWidgets.QLabel("开平"), 4, 0)
-        grid.addWidget(QtWidgets.QLabel("保证金类型"), 5, 0)
-        grid.addWidget(QtWidgets.QLabel("类型"), 6, 0)
-        grid.addWidget(QtWidgets.QLabel("价格"), 7, 0)
-        grid.addWidget(QtWidgets.QLabel("数量"), 8, 0)
-        grid.addWidget(QtWidgets.QLabel("接口"), 9, 0)
+        grid.addWidget(QtWidgets.QLabel("合约类型"), 3, 0)
+        grid.addWidget(QtWidgets.QLabel("方向"), 4, 0)
+        grid.addWidget(QtWidgets.QLabel("开平"), 5, 0)
+        grid.addWidget(QtWidgets.QLabel("保证金类型"), 6, 0)
+        grid.addWidget(QtWidgets.QLabel("类型"), 7, 0)
+        grid.addWidget(QtWidgets.QLabel("价格"), 8, 0)
+        grid.addWidget(QtWidgets.QLabel("数量"), 9, 0)
+        grid.addWidget(QtWidgets.QLabel("接口"), 10, 0)
         grid.addWidget(self.exchange_combo, 0, 1, 1, 2)
         grid.addWidget(self.symbol_line, 1, 1, 1, 2)
         grid.addWidget(self.name_line, 2, 1, 1, 2)
-        grid.addWidget(self.direction_combo, 3, 1, 1, 2)
-        grid.addWidget(self.offset_combo, 4, 1, 1, 2)
-        grid.addWidget(self.td_mode_combo, 5, 1, 1, 2)
-        grid.addWidget(self.order_type_combo, 6, 1, 1, 2)
-        grid.addWidget(self.price_line, 7, 1, 1, 1)
-        grid.addWidget(self.price_check, 7, 2, 1, 1)
-        grid.addWidget(self.volume_line, 8, 1, 1, 2)
-        grid.addWidget(self.gateway_combo, 9, 1, 1, 2)
-        grid.addWidget(send_button, 10, 0, 1, 3)
-        grid.addWidget(cancel_button, 11, 0, 1, 3)
+        grid.addWidget(self.inst_type_combo, 3, 1, 1, 2)
+        grid.addWidget(self.side_combo, 4, 1, 1, 2)
+        grid.addWidget(self.direction_combo, 5, 1, 1, 2)
+        grid.addWidget(self.td_mode_combo, 6, 1, 1, 2)
+        grid.addWidget(self.order_type_combo, 7, 1, 1, 2)
+        grid.addWidget(self.price_line, 8, 1, 1, 1)
+        grid.addWidget(self.price_check, 8, 2, 1, 1)
+        grid.addWidget(self.volume_line, 9, 1, 1, 2)
+        grid.addWidget(self.gateway_combo, 10, 1, 1, 2)
+        grid.addWidget(send_button, 11, 0, 1, 3)
+        grid.addWidget(cancel_button, 12, 0, 1, 3)
 
         # Market depth display area
         bid_color = "rgb(255,174,201)"
@@ -840,6 +849,8 @@ class TradingWidget(QtWidgets.QWidget):
             return
         self.vt_symbol = vt_symbol
 
+        instType = InstType(str(self.inst_type_combo.currentText()))
+
         # Update name line widget and clear all labels
         contract = self.main_engine.get_contract(vt_symbol)
         if not contract:
@@ -860,9 +871,9 @@ class TradingWidget(QtWidgets.QWidget):
         self.volume_line.setText("")
         self.price_line.setText("")
 
-        # Subscribe tick data
+        # Subscribe order data
         req = SubscribeRequest(
-            symbol=symbol, exchange=Exchange(exchange_value)
+            symbol=symbol, instType=instType, exchange=Exchange(exchange_value)
         )
 
         self.main_engine.subscribe(req, gateway_name)
@@ -923,6 +934,7 @@ class TradingWidget(QtWidgets.QWidget):
             symbol=symbol,
             exchange=Exchange(str(self.exchange_combo.currentText())),
             direction=Direction(str(self.direction_combo.currentText())),
+            side=Side(str(self.side_combo.currentText())),
             type=OrderType(str(self.order_type_combo.currentText())),
             tdMode=MarginMode(str(self.td_mode_combo.currentText())),
             volume=volume,
