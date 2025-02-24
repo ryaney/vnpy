@@ -88,12 +88,20 @@ OFFSET_OKEX2VT = {v: k for k, v in OFFSET_VT2OKEX.items()}
 
 INTERVAL_VT2OKEX = {
     Interval.MINUTE: "1m",
+    Interval.MINUTES3: "3m",
+    Interval.MINUTES5: "5m",
+    Interval.MINUTES15: "15m",
+    Interval.MINUTES30: "30m",
     Interval.HOUR: "1H",
     Interval.DAILY: "24H",
 }
 
 TIMEDELTA_MAP = {
     Interval.MINUTE: timedelta(minutes=1),
+    Interval.MINUTES3: timedelta(minutes=3),
+    Interval.MINUTES5: timedelta(minutes=5),
+    Interval.MINUTES15: timedelta(minutes=15),
+    Interval.MINUTES30: timedelta(minutes=30),
     Interval.HOUR: timedelta(hours=1),
     Interval.DAILY: timedelta(days=1),
 }
@@ -278,7 +286,8 @@ class OkexRestApi(RestClient):
         self.gateway.write_log("REST API启动成功")
 
         self.query_time()
-        self.query_contract()
+        self.query_contract(InstType.SWAP)
+        self.query_contract(InstType.MARGIN)
         self.query_account()
         self.query_order()
         self.query_position()
@@ -345,10 +354,10 @@ class OkexRestApi(RestClient):
             extra=req
         )
 
-    def query_contract(self):
+    def query_contract(self, instType: InstType):
         """"""
         params = {
-            "instType": 'SWAP'
+            "instType": instType.name
         }
 
         self.add_request(

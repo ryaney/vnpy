@@ -179,6 +179,10 @@ class Interval(Enum):
     Interval of bar data.
     """
     MINUTE = "1m"
+    MINUTES3 = "3m"
+    MINUTES5 = "5m"
+    MINUTES15 = "15m"
+    MINUTES30 = "30m"
     HOUR = "1h"
     DAILY = "d"
     WEEKLY = "w"

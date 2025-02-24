@@ -63,6 +63,10 @@ DIRECTION_OKEXS2VT = {
 
 INTERVAL_VT2OKEXS = {
     Interval.MINUTE: "60",
+    Interval.MINUTES3: "180",
+    Interval.MINUTES5: "300",
+    Interval.MINUTES15: "900",
+    Interval.MINUTES30: "1800",
     Interval.HOUR: "3600",
     Interval.DAILY: "86400",
 }

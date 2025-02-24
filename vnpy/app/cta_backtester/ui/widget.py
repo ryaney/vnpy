@@ -187,9 +187,10 @@ class BacktesterManager(QtWidgets.QWidget):
 
         self.log_monitor = QtWidgets.QTextEdit()
         self.log_monitor.setMaximumHeight(400)
+        self.log_monitor.setFixedWidth(200)
 
         self.chart = BacktesterChart()
-        self.chart.setMinimumWidth(1000)
+        self.chart.setMinimumWidth(950)
 
         self.trade_dialog = BacktestingResultDialog(
             self.main_engine,
@@ -580,6 +581,7 @@ class StatisticsMonitor(QtWidgets.QTableWidget):
 
     def init_ui(self):
         """"""
+        self.setFixedWidth(200)
         self.setRowCount(len(self.KEY_NAME_MAP))
         self.setVerticalHeaderLabels(list(self.KEY_NAME_MAP.values()))
 
