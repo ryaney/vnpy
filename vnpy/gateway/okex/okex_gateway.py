@@ -665,6 +665,7 @@ class OkexRestApi(RestClient):
                 end = data[0][0]
                 msg = f"获取历史数据成功，{req.symbol} - {req.interval.value}，{begin} - {end}"
                 self.gateway.write_log(msg)
+                sys.stdout.write('\n' + msg)
 
                 # Update start time
                 startTime = int(end)

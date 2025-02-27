@@ -50,6 +50,10 @@ EVENT_CTA_STOPORDER = "eCtaStopOrder"
 INTERVAL_DELTA_MAP = {
     Interval.TICK: timedelta(milliseconds=1),
     Interval.MINUTE: timedelta(minutes=1),
+    Interval.MINUTES3: timedelta(minutes=3),
+    Interval.MINUTES5: timedelta(minutes=5),
+    Interval.MINUTES15: timedelta(minutes=15),
+    Interval.MINUTES30: timedelta(minutes=30),
     Interval.HOUR: timedelta(hours=1),
     Interval.DAILY: timedelta(days=1),
 }
