@@ -109,8 +109,10 @@ class OrderData(BaseData):
     """
 
     symbol: str
+    accountId: str
     exchange: Exchange
     orderid: str
+    clientOid: str
 
     type: OrderType = OrderType.LIMIT
     tdMode: MarginMode = MarginMode.CROSS
@@ -201,6 +203,18 @@ class PositionData(BaseData):
         self.vt_symbol = f"{self.symbol}.{self.exchange.value}"
         self.vt_positionid = f"{self.vt_symbol}.{self.direction.value}"
 
+@dataclass
+class AccountConfigData(BaseData):
+    """
+    Account data contains information about balance, frozen and
+    available.
+    """
+
+    accountid: str
+
+    def __post_init__(self):
+        """"""
+        self.vt_accountid = f"{self.gateway_name}.{self.accountid}"
 
 @dataclass
 class AccountData(BaseData):
@@ -321,6 +335,7 @@ class OrderRequest:
     Request sending to specific gateway for creating a new order.
     """
 
+    accountId: str
     symbol: str
     exchange: Exchange
     direction: Direction
@@ -335,12 +350,14 @@ class OrderRequest:
     def __post_init__(self):
         """"""
         self.vt_symbol = f"{self.symbol}.{self.exchange.value}"
+        self.vt_accountid = f"{self.exchange.value}.{self.accountId}"
 
-    def create_order_data(self, orderid: str, gateway_name: str) -> OrderData:
+    def create_order_data(self, orderid: str, accountId, str, gateway_name: str) -> OrderData:
         """
         Create order data from request.
         """
         order = OrderData(
+            accountId=accountId,
             symbol=self.symbol,
             exchange=self.exchange,
             orderid=orderid,
@@ -361,6 +378,7 @@ class CancelRequest:
     Request sending to specific gateway for canceling an existing order.
     """
 
+    accountId: str
     orderid: str
     symbol: str
     exchange: Exchange
@@ -368,6 +386,7 @@ class CancelRequest:
     def __post_init__(self):
         """"""
         self.vt_symbol = f"{self.symbol}.{self.exchange.value}"
+        self.vt_accountid = f"{self.exchange.value}.{self.accountId}"
 
 
 @dataclass

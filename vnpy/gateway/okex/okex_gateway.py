@@ -19,7 +19,7 @@ from pytz import utc as UTC_TZ
 
 from vnpy.api.rest import Request, RestClient
 from vnpy.api.websocket import WebsocketClient
-from vnpy.gateway.okex.object import CoinBlanceData, OkxAccountData
+from vnpy.gateway.okex.object import CoinBlanceData, OkxAccountConfigData, OkxBalanceData
 from vnpy.trader.constant import (
     Direction,
     Exchange,
@@ -44,7 +44,8 @@ from vnpy.trader.object import (
     OrderRequest,
     CancelRequest,
     SubscribeRequest,
-    HistoryRequest
+    HistoryRequest,
+    AccountConfigData
 )
 
 REST_HOST = "https://www.okx.com"
@@ -106,17 +107,13 @@ TIMEDELTA_MAP = {
     Interval.DAILY: timedelta(days=1),
 }
 
-
-instruments = set()
-currencies = set()
-
-
 class OkexGateway(BaseGateway):
     """
     VN Trader Gateway for OKEX connection.
     """
 
     default_setting = {
+        "accountId": "",
         "API Key": "",
         "Secret Key": "",
         "Passphrase": "",
@@ -125,6 +122,10 @@ class OkexGateway(BaseGateway):
         "代理端口": "",
         "模拟盘标识": 1,
     }
+
+    accountId = ""
+    instruments = set()
+    currencies = set()
 
     exchanges = [Exchange.OKEX]
 
@@ -141,6 +142,7 @@ class OkexGateway(BaseGateway):
 
     def connect(self, setting: dict):
         """"""
+        self.accountId = setting["accountId"]
         key = setting["API Key"]
         secret = setting["Secret Key"]
         passphrase = setting["Passphrase"]
@@ -178,10 +180,12 @@ class OkexGateway(BaseGateway):
 
     def send_order(self, req: OrderRequest):
         """"""
+        req.accountId = self.accountId
         return self.rest_api.send_order(req)
 
     def cancel_order(self, req: CancelRequest):
         """"""
+        req.accountId = self.accountId
         self.rest_api.cancel_order(req)
 
     def query_account(self):
@@ -289,6 +293,7 @@ class OkexRestApi(RestClient):
         self.query_contract(InstType.SWAP)
         self.query_contract(InstType.MARGIN)
         self.query_account()
+        self.query_balance()
         self.query_order()
         self.query_position()
 
@@ -302,7 +307,7 @@ class OkexRestApi(RestClient):
         orderid = f"a{self.connect_time}{self._new_order_id()}"
 
         data = {
-            "client_oid": orderid,
+            "clOrdId": orderid,
             "ordType": ORDERTYPE_VT2OKEX[req.type],
             "posSide": DIRECTION_VT2OKEX[req.direction],
             "side": SIDE_VT2OKEX[req.side],
@@ -321,7 +326,7 @@ class OkexRestApi(RestClient):
             data["price"] = req.price
             data["size"] = req.volume
 
-        order = req.create_order_data(orderid, self.gateway_name)
+        order = req.create_order_data(orderid, self.accountId, self.gateway_name)
 
         self.add_request(
             "POST",
@@ -371,8 +376,16 @@ class OkexRestApi(RestClient):
         """"""
         self.add_request(
             "GET",
-            "/api/v5/account/balance",
+            "/api/v5/account/config",
             callback=self.on_query_account
+        )
+
+    def query_balance(self):
+        """"""
+        self.add_request(
+            "GET",
+            "/api/v5/account/balance",
+            callback=self.on_query_balance
         )
 
     def query_order(self):
@@ -402,21 +415,23 @@ class OkexRestApi(RestClient):
         """"""
         for instrument_data in data["data"]:
             symbol = instrument_data["instId"]
+            if symbol == 'TESTING-USDT-SWAP':
+                continue
             contract = ContractData(
                 symbol=symbol,
                 exchange=Exchange.OKEX,
                 name=symbol,
                 product=Product[instrument_data["instType"]],
                 size=1,
-                pricetick=float(instrument_data["tickSz"]),
-                min_volume=float(instrument_data["minSz"]),
+                pricetick=float('0' if instrument_data["lotSz"] == '' else instrument_data["lotSz"]),
+                min_volume=float('0' if instrument_data["minSz"] == '' else instrument_data["minSz"]),
                 history_data=True,
                 net_position=True,
                 gateway_name=self.gateway_name
             )
             self.gateway.on_contract(contract)
 
-            instruments.add(instrument_data["instId"])
+            self.instruments.add(instrument_data["instId"])
 
         self.gateway.write_log(f"合约:{symbol} 信息查询成功")
 
@@ -428,7 +443,23 @@ class OkexRestApi(RestClient):
     def on_query_account(self, data, request):
         """"""
         for account_data in data["data"]:
-            account = OkxAccountData(
+            account = OkxAccountConfigData(
+                accountId=account_data["uid"],
+                mainUid=account_data["mainUid"],
+                acctLv=account_data["acctLv"],
+                posMode=account_data["posMode"],
+                liquidationGear=account_data["liquidationGear"],
+                gateway_name='okx'
+            )
+            self.accounts.add(account)
+            self.gateway.on_account_config(account)
+
+        self.gateway.write_log("账户配置查询成功")
+
+    def on_query_balance(self, data, request):
+        """"""
+        for account_data in data["data"]:
+            account = OkxBalanceData(
                 equity=account_data["adjEq"],
                 mgnRatio=account_data["mgnRatio"],
                 mmr=account_data["mmr"],
@@ -458,7 +489,7 @@ class OkexRestApi(RestClient):
                     profit=detail['totalPnl'],
                     profitRate=detail['totalPnlRatio']
                 )
-                currencies.add(coinDetail.ccy)
+                self.currencies.add(coinDetail.ccy)
                 self.gateway.on_account(coinDetail)
 
         self.gateway.write_log("账户资金查询成功")
@@ -469,6 +500,8 @@ class OkexRestApi(RestClient):
             for order_data in data["data"]:
                 order = OrderData(
                     symbol=order_data["instId"],
+                    accountId=self.accountId,
+                    clientOid=order_data["clOrdId"],
                     exchange=Exchange.OKEX,
                     type=ORDERTYPE_OKEX2VT[order_data["ordType"]],
                     orderid=order_data["ordId"],
@@ -810,7 +843,7 @@ class OkexWebsocketApi(WebsocketClient):
 
         # Subscribe to account update
         channels = []
-        for currency in currencies:
+        for currency in self.currencies:
             channel = {
                 "channel": "account",
                 "ccy" : f"{currency}"
@@ -881,9 +914,10 @@ class OkexWebsocketApi(WebsocketClient):
         """"""
         order = OrderData(
             symbol=d["instId"],
+            orderid=d["clOrdId"],
+            accountId=d["clOrdId"][d["clOrdId"].find("_")],
             exchange=Exchange.OKEX,
             type=ORDERTYPE_OKEX2VT[d["type"]],
-            orderid=d["client_oid"],
             direction=DIRECTION_OKEX2VT[d["posDide"]],
             side=SIDE_OKEX2VT[d["side"]],
             price=float(d["price"]),
@@ -985,7 +1019,7 @@ class OkexWebsocketPublicApi(OkexWebsocketApi):
 
         # Subscribe to order update
         channels = []
-        for instrument_id in instruments:
+        for instrument_id in self.instruments:
             # channel = f"order:{instrument_id}"
             channel_ticker = {"channel":"tickers", "instId":f"{instrument_id}"}
             channel_depth = {"channel":"books", "instId":f"{instrument_id}"}
@@ -1012,7 +1046,7 @@ class OkexWebsocketBizApi(OkexWebsocketApi):
 
         # Subscribe to order update
         channels = []
-        for instrument_id in instruments:
+        for instrument_id in self.instruments:
             # channel = f"order:{instrument_id}"
             channel = { "channel":"sprd-orders", "sprdId":f"{instrument_id}"}
             channels.append(channel)

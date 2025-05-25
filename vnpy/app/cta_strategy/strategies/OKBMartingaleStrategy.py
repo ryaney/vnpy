@@ -81,10 +81,21 @@ class OKBMartingaleStrategy(CtaTemplate):
         # 执行交易逻辑
         self.execute_trading(bar)
         
-        # 风险监控
-        self.monitor_risk(bar)
-        
         self.put_event()
+
+    def on_monitor(self, bar: BarData, daily_result):
+        """风险监控"""
+        # 总资金回撤熔断
+        initial_balance = daily_result[0]
+        if self.equity < initial_balance * (1 - self.circuit_breaker):
+            self.close_position(bar)
+            self.write_log(f"触发熔断机制，当前净值：{self.equity}")
+            
+        # 单日最大亏损控制
+        daily_return = (self.equity - initial_balance) / initial_balance
+        if daily_return < -0.1:  # 单日亏损超过10%
+            self.close_position(bar)
+            self.write_log(f"触发单日亏损限制，当前日收益：{daily_return:.2%}")
 
     def calculate_indicators(self, bar: BarData):
         """计算必要技术指标"""
@@ -174,20 +185,6 @@ class OKBMartingaleStrategy(CtaTemplate):
             trail_level = bar.high_price * (1 - self.profit_target/2)
             if bar.close_price < trail_level:
                 self.close_position(bar)
-
-    def monitor_risk(self, bar: BarData):
-        """风险监控"""
-        # 总资金回撤熔断
-        initial_balance = self.cta_engine.get_account().initial_balance
-        if self.equity < initial_balance * (1 - self.circuit_breaker):
-            self.close_position(bar)
-            self.write_log(f"触发熔断机制，当前净值：{self.equity}")
-            
-        # 单日最大亏损控制
-        daily_return = (self.equity - initial_balance) / initial_balance
-        if daily_return < -0.1:  # 单日亏损超过10%
-            self.close_position(bar)
-            self.write_log(f"触发单日亏损限制，当前日收益：{daily_return:.2%}")
 
     def close_position(self, bar: BarData):
         """平仓操作"""

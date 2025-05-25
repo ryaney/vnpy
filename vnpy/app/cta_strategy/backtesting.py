@@ -147,6 +147,13 @@ class BacktestingEngine:
         self.daily_results = {}
         self.daily_df = None
 
+        self.equity = 0
+        self.balance = 0
+        self.positions = {}
+        self.mmr = 0
+        self.fee = 0
+        self.mmr_ratio = 0
+
     def clear_data(self):
         """
         Clear all data of last backtesting.
@@ -169,6 +176,13 @@ class BacktestingEngine:
 
         self.logs.clear()
         self.daily_results.clear()
+
+        self.equity = 0
+        self.balance = 0
+        self.positions = {}
+        self.mmr = 0
+        self.fee = 0
+        self.mmr_ratio = 0
 
     def set_parameters(
         self,
@@ -781,6 +795,10 @@ class BacktestingEngine:
         else:
             self.daily_results[d] = DailyResult(d, price)
 
+    def update_account(self, daily_results):
+        """"""
+
+
     def new_bar(self, bar: BarData):
         """"""
         self.bar = bar
@@ -792,6 +810,8 @@ class BacktestingEngine:
 
         self.update_daily_close(bar.close_price)
 
+        self.update_account(self.daily_results)
+
     def new_tick(self, tick: TickData):
         """"""
         self.tick = tick
@@ -802,6 +822,8 @@ class BacktestingEngine:
         self.strategy.on_tick(tick)
 
         self.update_daily_close(tick.last_price)
+
+        self.update_account(self.daily_results)
 
     def cross_limit_order(self):
         """

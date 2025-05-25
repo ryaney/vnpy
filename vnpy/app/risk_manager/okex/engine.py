@@ -1,6 +1,8 @@
 """"""
 
 from collections import defaultdict
+
+import numpy as np
 from vnpy.trader.object import OrderRequest, LogData
 from vnpy.event import Event, EventEngine, EVENT_TIMER
 from vnpy.trader.engine import BaseEngine, MainEngine
@@ -130,7 +132,7 @@ class RiskManagerEngine(BaseEngine):
         event = Event(type=EVENT_LOG, data=log)
         self.event_engine.put(event)
 
-    def check_risk(self, req: OrderRequest, gateway_name: str):
+    def check_order_limit(self, req: OrderRequest, gateway_name: str):
         """"""
         if not self.active:
             return True
@@ -172,4 +174,49 @@ class RiskManagerEngine(BaseEngine):
 
         # Add flow count if pass all checks
         self.order_flow_count += 1
+        return True
+    
+    def check_risk(self, req: OrderRequest, gateway_name: str):
+        if self.check_order_limit(req, gateway_name) == True:
+            return True
+        account = self.main_engine.get_account(req.vt_accountid)
+    
+    def check_concentration(self, order: OrderRequest):
+        # 获取当前账户总资产
+        total_assets = self.main_engine.get_account_value()
+        
+        # 获取当前品种持仓市值
+        current_pos = self.main_engine.get_position(order.vt_symbol)
+        position_value = current_pos.volume * current_pos.last_price
+        
+        # 计算新订单的预期市值
+        new_value = position_value + order.volume * order.price
+        
+        # 检查是否超过总资产的20%
+        if new_value / total_assets > 0.2:
+            self.write_log(f"持仓集中度超限：{order.vt_symbol}")
+            return False
+        return True
+
+    def calculate_volatility(self, vt_symbol: str, window: int = 30):
+        # 获取历史数据计算波动率（如标准差或ATR）
+        bars = self.main_engine.get_history(vt_symbol, window)
+        closes = [bar.close_price for bar in bars]
+        volatility = np.std(closes)
+        return volatility
+
+    def check_volatility(self, order: OrderRequest):
+        vol = self.calculate_volatility(order.vt_symbol)
+        if vol > self.volatility_threshold:
+            self.write_log(f"波动率{vol}超过阈值，禁止交易")
+            return False
+        return True
+    
+    def check_drawdown(self):
+        peak = self.main_engine.get_peak_equity()  # 获取当日峰值资金
+        current = self.main_engine.get_current_equity()
+        drawdown = (peak - current) / peak
+        if drawdown > 0.05:
+            self.main_engine.send_email("警报：当日回撤超过5%！")
+            return False
         return True

@@ -8,6 +8,7 @@ from copy import copy
 
 from vnpy.event import Event, EventEngine
 from .event import (
+    EVENT_ACCOUNT_CONFIG,
     EVENT_TICK,
     EVENT_ORDER,
     EVENT_TRADE,
@@ -32,7 +33,8 @@ from .object import (
     HistoryRequest,
     QuoteRequest,
     Exchange,
-    BarData
+    BarData,
+    AccountConfigData
 )
 
 
@@ -124,6 +126,11 @@ class BaseGateway(ABC):
         """
         self.on_event(EVENT_POSITION, position)
         self.on_event(EVENT_POSITION + position.vt_symbol, position)
+
+    def on_account_config(self, config: AccountConfigData) -> None:
+        """"""
+        self.on_event(EVENT_ACCOUNT_CONFIG, config)
+        self.on_event(EVENT_ACCOUNT_CONFIG + config.vt_accountid, config)
 
     def on_account(self, account: AccountData) -> None:
         """

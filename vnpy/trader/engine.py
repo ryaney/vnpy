@@ -231,6 +231,23 @@ class MainEngine:
         for gateway in self.gateways.values():
             gateway.close()
 
+    def get_all_positions(self) -> List[PositionData]:
+        """
+        Get all position data.
+        """
+        return self.get_engine("oms").get_all_positions()
+
+    def get_all_accounts(self) -> List[AccountData]:
+        """
+        Get all account data.
+        """
+        return self.get_engine("oms").get_all_accounts()
+    
+    def get_account(self, vt_accountid: str) -> AccountData:
+        """
+        get account
+        """
+        return self.get_engine("oms").get_account(vt_accountid)
 
 class BaseEngine(ABC):
     """
