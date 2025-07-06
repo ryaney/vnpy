@@ -933,6 +933,7 @@ class BacktestingEngine:
             order = OrderData(
                 symbol=self.symbol,
                 exchange=self.exchange,
+                accountId='backtesting',
                 orderid=str(self.limit_order_count),
                 direction=stop_order.direction,
                 offset=stop_order.offset,
@@ -1059,6 +1060,7 @@ class BacktestingEngine:
         order = OrderData(
             symbol=self.symbol,
             exchange=self.exchange,
+            accountId='backtesting',
             orderid=str(self.limit_order_count),
             direction=direction,
             offset=offset,

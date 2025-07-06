@@ -112,7 +112,6 @@ class OrderData(BaseData):
     accountId: str
     exchange: Exchange
     orderid: str
-    clientOid: str
 
     type: OrderType = OrderType.LIMIT
     tdMode: MarginMode = MarginMode.CROSS
@@ -210,11 +209,11 @@ class AccountConfigData(BaseData):
     available.
     """
 
-    accountid: str
+    accountId: str
 
     def __post_init__(self):
         """"""
-        self.vt_accountid = f"{self.gateway_name}.{self.accountid}"
+        self.vt_accountid = f"{self.gateway_name}.{self.accountId}"
 
 @dataclass
 class AccountData(BaseData):

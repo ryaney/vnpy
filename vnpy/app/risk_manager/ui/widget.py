@@ -1,7 +1,7 @@
 from vnpy.event import EventEngine
 from vnpy.trader.engine import MainEngine
 from vnpy.trader.ui import QtWidgets
-from ..engine import APP_NAME
+from ..okex.engine import APP_NAME
 
 
 class RiskManager(QtWidgets.QDialog):

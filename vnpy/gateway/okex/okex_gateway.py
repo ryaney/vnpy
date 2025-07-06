@@ -222,7 +222,7 @@ class OkexRestApi(RestClient):
     OKEX REST API
     """
 
-    def __init__(self, gateway: BaseGateway):
+    def __init__(self, gateway: OkexGateway):
         """"""
         super(OkexRestApi, self).__init__()
 
@@ -431,7 +431,7 @@ class OkexRestApi(RestClient):
             )
             self.gateway.on_contract(contract)
 
-            self.instruments.add(instrument_data["instId"])
+            self.gateway.instruments.add(instrument_data["instId"])
 
         self.gateway.write_log(f"合约:{symbol} 信息查询成功")
 
@@ -451,7 +451,6 @@ class OkexRestApi(RestClient):
                 liquidationGear=account_data["liquidationGear"],
                 gateway_name='okx'
             )
-            self.accounts.add(account)
             self.gateway.on_account_config(account)
 
         self.gateway.write_log("账户配置查询成功")
@@ -489,7 +488,7 @@ class OkexRestApi(RestClient):
                     profit=detail['totalPnl'],
                     profitRate=detail['totalPnlRatio']
                 )
-                self.currencies.add(coinDetail.ccy)
+                self.gateway.currencies.add(coinDetail.ccy)
                 self.gateway.on_account(coinDetail)
 
         self.gateway.write_log("账户资金查询成功")
@@ -500,8 +499,7 @@ class OkexRestApi(RestClient):
             for order_data in data["data"]:
                 order = OrderData(
                     symbol=order_data["instId"],
-                    accountId=self.accountId,
-                    clientOid=order_data["clOrdId"],
+                    accountId=self.gateway.accountId,
                     exchange=Exchange.OKEX,
                     type=ORDERTYPE_OKEX2VT[order_data["ordType"]],
                     orderid=order_data["ordId"],
@@ -714,7 +712,7 @@ class OkexRestApi(RestClient):
 class OkexWebsocketApi(WebsocketClient):
     """"""
 
-    def __init__(self, gateway):
+    def __init__(self, gateway: OkexGateway):
         """"""
         super(OkexWebsocketApi, self).__init__()
         self.ping_interval = 20     # OKEX use 30 seconds for ping
@@ -843,7 +841,7 @@ class OkexWebsocketApi(WebsocketClient):
 
         # Subscribe to account update
         channels = []
-        for currency in self.currencies:
+        for currency in self.gateway.currencies:
             channel = {
                 "channel": "account",
                 "ccy" : f"{currency}"
@@ -915,7 +913,7 @@ class OkexWebsocketApi(WebsocketClient):
         order = OrderData(
             symbol=d["instId"],
             orderid=d["clOrdId"],
-            accountId=d["clOrdId"][d["clOrdId"].find("_")],
+            accountId=self.gateway.accountId,
             exchange=Exchange.OKEX,
             type=ORDERTYPE_OKEX2VT[d["type"]],
             direction=DIRECTION_OKEX2VT[d["posDide"]],
@@ -1019,7 +1017,7 @@ class OkexWebsocketPublicApi(OkexWebsocketApi):
 
         # Subscribe to order update
         channels = []
-        for instrument_id in self.instruments:
+        for instrument_id in self.gateway.instruments:
             # channel = f"order:{instrument_id}"
             channel_ticker = {"channel":"tickers", "instId":f"{instrument_id}"}
             channel_depth = {"channel":"books", "instId":f"{instrument_id}"}
@@ -1034,7 +1032,7 @@ class OkexWebsocketPublicApi(OkexWebsocketApi):
 
 class OkexWebsocketBizApi(OkexWebsocketApi):
     """"""
-    def __init__(self, gateway):
+    def __init__(self, gateway: OkexGateway):
         """"""
         super(OkexWebsocketBizApi, self).__init__(gateway)
 
@@ -1046,7 +1044,7 @@ class OkexWebsocketBizApi(OkexWebsocketApi):
 
         # Subscribe to order update
         channels = []
-        for instrument_id in self.instruments:
+        for instrument_id in self.gateway.instruments:
             # channel = f"order:{instrument_id}"
             channel = { "channel":"sprd-orders", "sprdId":f"{instrument_id}"}
             channels.append(channel)

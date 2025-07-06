@@ -180,10 +180,11 @@ class RiskManagerEngine(BaseEngine):
         if self.check_order_limit(req, gateway_name) == True:
             return True
         account = self.main_engine.get_account(req.vt_accountid)
+        account.available
     
     def check_concentration(self, order: OrderRequest):
         # 获取当前账户总资产
-        total_assets = self.main_engine.get_account_value()
+        total_assets = self.main_engine.get_account(order.vt_accountid).available
         
         # 获取当前品种持仓市值
         current_pos = self.main_engine.get_position(order.vt_symbol)

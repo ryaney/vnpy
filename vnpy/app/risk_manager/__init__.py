@@ -1,6 +1,6 @@
 from pathlib import Path
 from vnpy.trader.app import BaseApp
-from .engine import RiskManagerEngine, APP_NAME
+from .okex.engine import RiskManagerEngine, APP_NAME
 
 
 class RiskManagerApp(BaseApp):
